@@ -7,6 +7,7 @@ from chronicle_engine.dm.pipeline import (
     DmPipeline,
     infer_player_controlled_names,
     prepare_story_history,
+    remove_invented_player_dialogue,
     shape_cinematic_paragraphs,
 )
 from chronicle_engine.lorekeeper.service import Lorekeeper
@@ -278,3 +279,21 @@ def test_dense_local_model_prose_is_shaped_into_cinematic_beats() -> None:
     )
     shaped = shape_cinematic_paragraphs(dense)
     assert shaped.count("\n\n") == 3
+
+
+def test_final_guard_removes_only_paragraph_with_invented_player_dialogue() -> None:
+    narrative = """Yuki considers Asira's question.
+
+"We should hear them out," Yuki says.
+
+Asira nods. "Then let's go."
+
+The academy doors remain open."""
+    guarded = remove_invented_player_dialogue(
+        narrative,
+        "Asira asks Yuki what she thinks.",
+        {"Asira"},
+    )
+    assert "Then let's go" not in guarded
+    assert "hear them out" in guarded
+    assert "academy doors" in guarded

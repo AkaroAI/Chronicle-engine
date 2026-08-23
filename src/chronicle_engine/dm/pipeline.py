@@ -145,6 +145,21 @@ class DmPipeline:
                 player_character_names=player_character_names,
             )
 
+        if not lore_check.passed and player_character_names:
+            safeguarded = remove_invented_player_dialogue(
+                output.narrative,
+                all_player_input,
+                player_character_names,
+            )
+            if safeguarded != output.narrative:
+                output.narrative = safeguarded
+                lore_check = await self.lorekeeper.check(
+                    output.narrative,
+                    request.campaign,
+                    player_input=all_player_input,
+                    player_character_names=player_character_names,
+                )
+
         lore_check.repair_attempts = attempts
         lore_check.repaired = attempts > 0 and lore_check.passed
         return GenerateResponse(
@@ -217,3 +232,31 @@ def shape_cinematic_paragraphs(narrative: str) -> str:
         return narrative
     shaped = re.sub(r'([.!?]["”]?)\s+(?=[A-Z])', r"\1\n\n", narrative)
     return shaped.strip()
+
+
+def remove_invented_player_dialogue(
+    narrative: str, player_input: str, player_character_names: set[str]
+) -> str:
+    """Final deterministic guard when a small model repeats an agency violation after repair."""
+    source = player_input.casefold()
+    kept: list[str] = []
+    for paragraph in re.split(r"\n\s*\n", narrative):
+        violates = False
+        for name in player_character_names:
+            if name.casefold() not in paragraph.casefold():
+                continue
+            quotes = re.findall(r'"([^"\n]{2,})"|“([^”\n]{2,})”', paragraph)
+            quotes += [
+                (quote, "")
+                for quote in re.findall(r"(?<!\w)'([^'\n]{2,})'(?!\w)", paragraph)
+            ]
+            for quote_parts in quotes:
+                quote = next((part for part in quote_parts if part), "").strip().casefold()
+                if quote and quote not in source:
+                    violates = True
+                    break
+            if violates:
+                break
+        if not violates:
+            kept.append(paragraph)
+    return "\n\n".join(kept).strip()

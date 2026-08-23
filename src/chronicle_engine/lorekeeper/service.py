@@ -67,6 +67,7 @@ class Lorekeeper:
                     if len(secret.strip()) >= 8 and secret.casefold() in lowered:
                         issues.append(f"Possible secret leak involving {character.name}.")
 
+        issues = list(dict.fromkeys(issues))
         return LoreCheck(
             passed=not issues,
             confidence=0.9 if issues else (0.75 if campaign else 0.6),

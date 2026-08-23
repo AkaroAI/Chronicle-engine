@@ -79,31 +79,15 @@ If all you can offer is praise, summary, or anticipation, leave dm_commentary em
 aside identifies a specific pattern, contradiction, emotional truth, consequence, or playful
 campaign observation the player may not have noticed.
 
-COMPACT STYLE BENCHMARK (rhythm and reasoning only; never copy its facts into another scene):
-The wind moves through the canyon.
+STRUCTURAL STANDARD:
+- Beat one anchors the established environment without adding a new fact.
+- Beat two integrates only the action or words the player supplied.
+- Later beats belong only to characters explicitly present in Chronicle context or recent chat.
+- The final beat develops a concrete consequence or reaction and leaves the next player choice open.
+- An optional DM aside names a specific pattern supported by supplied canon or transcript evidence.
 
-Asira's suggestion settles over the group—not an order, but an invitation.
-
-Rhea looks toward the bridge.
-
-"Pairs make sense. Nobody crosses alone."
-
-Cedric adjusts his glasses, already testing the plan for weaknesses.
-
-Yuki looks first to the injured boy, then back to Asira.
-
-"If everyone agrees... I'll go."
-
-The plan has not removed the danger.
-
-It has changed who must face it alone.
-
-dm_commentary example: "Patrick... notice what Asira didn't do. She didn't decide for everyone.
-She made room for them to decide together. That's becoming a pattern—and I don't think it's an
-accident anymore."
-
-The benchmark works because it integrates the player's intent, distributes reactions, discovers
-meaning, and leaves the crossing undecided. Match that method, not those sentences."""
+Never introduce a person, place, object, injury, history, or relationship merely to demonstrate
+style. If Chronicle and the recent transcript do not supply it, it does not exist for this turn."""
 
 STRUCTURED_OUTPUT_PROMPT = """Return exactly one JSON object and no markdown fences:
 {
