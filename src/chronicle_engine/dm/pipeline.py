@@ -14,7 +14,13 @@ from chronicle_engine.core.prompts import (
 from chronicle_engine.dm.output import parse_narrative_output
 from chronicle_engine.lorekeeper.service import Lorekeeper
 from chronicle_engine.providers.base import ModelProvider
-from chronicle_engine.schemas import CanonProposal, ChatMessage, GenerateRequest, GenerateResponse
+from chronicle_engine.schemas import (
+    CanonProposal,
+    ChatMessage,
+    DirectorProfile,
+    GenerateRequest,
+    GenerateResponse,
+)
 from chronicle_engine.text import normalize_utf8
 from chronicle_engine.transcripts import TranscriptRecorder
 
@@ -28,6 +34,7 @@ class DmPipeline:
         repair_attempts: int = 1,
         structured_output: bool = True,
         transcript_recorder: TranscriptRecorder | None = None,
+        default_director: DirectorProfile | None = None,
     ) -> None:
         self.provider = provider
         self.lorekeeper = lorekeeper
@@ -35,15 +42,17 @@ class DmPipeline:
         self.repair_attempts = repair_attempts
         self.structured_output = structured_output
         self.transcript_recorder = transcript_recorder
+        self.default_director = default_director or DirectorProfile()
 
     async def generate(
         self, request: GenerateRequest, *, model_override: str | None = None
     ) -> GenerateResponse:
         model = model_override or self.model
+        director = request.director or self.default_director
         system_parts = [
             BASE_DM_PROMPT,
             DIRECTOR_METHOD_PROMPT,
-            render_director_profile(request.director),
+            render_director_profile(director),
         ]
         if self.structured_output:
             system_parts.append(STRUCTURED_OUTPUT_PROMPT)
@@ -95,7 +104,7 @@ class DmPipeline:
                 "story_model_output", model=result.model, raw_text=result.text
             )
         output = parse_narrative_output(result.text)
-        if request.director.narrative_style == "cinematic":
+        if director.narrative_style == "cinematic":
             output.narrative = shape_cinematic_paragraphs(output.narrative)
         all_player_input = "\n".join(
             message.content for message in request.messages if message.role == "user"
@@ -127,7 +136,7 @@ class DmPipeline:
                     raw_text=result.text,
                 )
             output = parse_narrative_output(result.text)
-            if request.director.narrative_style == "cinematic":
+            if director.narrative_style == "cinematic":
                 output.narrative = shape_cinematic_paragraphs(output.narrative)
             lore_check = await self.lorekeeper.check(
                 output.narrative,
@@ -135,6 +144,21 @@ class DmPipeline:
                 player_input=all_player_input,
                 player_character_names=player_character_names,
             )
+
+        if not lore_check.passed and player_character_names:
+            safeguarded = remove_invented_player_dialogue(
+                output.narrative,
+                all_player_input,
+                player_character_names,
+            )
+            if safeguarded != output.narrative:
+                output.narrative = safeguarded
+                lore_check = await self.lorekeeper.check(
+                    output.narrative,
+                    request.campaign,
+                    player_input=all_player_input,
+                    player_character_names=player_character_names,
+                )
 
         lore_check.repair_attempts = attempts
         lore_check.repaired = attempts > 0 and lore_check.passed
@@ -176,11 +200,17 @@ def infer_player_controlled_names(messages: list[ChatMessage]) -> set[str]:
     user_text = "\n".join(message.content for message in messages if message.role == "user")
     action_verbs = (
         "says|asks|looks|reaches|grabs|pulls|steps|walks|runs|turns|nods|shakes|"
-        "touches|kisses|thinks|suggests|answers|whispers|shouts|moves|raises|lowers"
+        "touches|kisses|hold|holds|thinks|suggests|answers|whispers|shouts|moves|raises|lowers"
     )
-    return set(
+    inferred = set(
         re.findall(rf"\b([A-Z][a-z]{{1,30}})\s+(?:then\s+)?(?:{action_verbs})\b", user_text)
     )
+    for first, second in re.findall(
+        rf"\b([A-Z][a-z]{{1,30}})\s+and\s+([A-Z][a-z]{{1,30}})\s+(?:both\s+)?(?:{action_verbs})\b",
+        user_text,
+    ):
+        inferred.update((first, second))
+    return inferred
 
 
 def prepare_story_history(messages: list[ChatMessage], limit: int = 6) -> list[ChatMessage]:
@@ -208,3 +238,31 @@ def shape_cinematic_paragraphs(narrative: str) -> str:
         return narrative
     shaped = re.sub(r'([.!?]["”]?)\s+(?=[A-Z])', r"\1\n\n", narrative)
     return shaped.strip()
+
+
+def remove_invented_player_dialogue(
+    narrative: str, player_input: str, player_character_names: set[str]
+) -> str:
+    """Final deterministic guard when a small model repeats an agency violation after repair."""
+    source = player_input.casefold()
+    kept: list[str] = []
+    for paragraph in re.split(r"\n\s*\n", narrative):
+        violates = False
+        for name in player_character_names:
+            if name.casefold() not in paragraph.casefold():
+                continue
+            quotes = re.findall(r'"([^"\n]{2,})"|“([^”\n]{2,})”', paragraph)
+            quotes += [
+                (quote, "")
+                for quote in re.findall(r"(?<!\w)'([^'\n]{2,})'(?!\w)", paragraph)
+            ]
+            for quote_parts in quotes:
+                quote = next((part for part in quote_parts if part), "").strip().casefold()
+                if quote and quote not in source:
+                    violates = True
+                    break
+            if violates:
+                break
+        if not violates:
+            kept.append(paragraph)
+    return "\n\n".join(kept).strip()

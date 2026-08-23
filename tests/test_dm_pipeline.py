@@ -7,6 +7,7 @@ from chronicle_engine.dm.pipeline import (
     DmPipeline,
     infer_player_controlled_names,
     prepare_story_history,
+    remove_invented_player_dialogue,
     shape_cinematic_paragraphs,
 )
 from chronicle_engine.lorekeeper.service import Lorekeeper
@@ -191,6 +192,24 @@ def test_player_character_is_inferred_from_third_person_action() -> None:
     assert names == {"Asira"}
 
 
+def test_two_player_controlled_names_are_inferred_from_shared_action() -> None:
+    names = infer_player_controlled_names(
+        [ChatMessage(role="user", content="Yuki and Asira both hold hands.")]
+    )
+    assert names == {"Yuki", "Asira"}
+
+
+async def test_lorekeeper_rejects_unrequested_player_movement() -> None:
+    result = await Lorekeeper().check(
+        "Yuki and Asira walk deeper into the village.",
+        None,
+        player_input="Yuki and Asira both hold hands.",
+        player_character_names={"Yuki", "Asira"},
+    )
+    assert result.passed is False
+    assert any("unrequested movement" in issue for issue in result.issues)
+
+
 async def test_lorekeeper_rejects_invented_player_character_dialogue() -> None:
     result = await Lorekeeper().check(
         'Asira turns to the group. "Then I will cross first."',
@@ -278,3 +297,21 @@ def test_dense_local_model_prose_is_shaped_into_cinematic_beats() -> None:
     )
     shaped = shape_cinematic_paragraphs(dense)
     assert shaped.count("\n\n") == 3
+
+
+def test_final_guard_removes_only_paragraph_with_invented_player_dialogue() -> None:
+    narrative = """Yuki considers Asira's question.
+
+"We should hear them out," Yuki says.
+
+Asira nods. "Then let's go."
+
+The academy doors remain open."""
+    guarded = remove_invented_player_dialogue(
+        narrative,
+        "Asira asks Yuki what she thinks.",
+        {"Asira"},
+    )
+    assert "Then let's go" not in guarded
+    assert "hear them out" in guarded
+    assert "academy doors" in guarded
