@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+from chronicle_engine.text import normalize_utf8
 
 Role = Literal["system", "user", "assistant", "tool"]
 ProposalType = Literal[
@@ -21,6 +22,11 @@ ProposalType = Literal[
 class ChatMessage(BaseModel):
     role: Role
     content: str
+
+    @field_validator("content")
+    @classmethod
+    def normalize_content(cls, value: str) -> str:
+        return normalize_utf8(value)
 
 
 class CampaignFact(BaseModel):
@@ -73,6 +79,20 @@ class LoreCheck(BaseModel):
     passed: bool = True
     confidence: float = Field(default=1.0, ge=0.0, le=1.0)
     issues: list[str] = Field(default_factory=list)
+    repaired: bool = False
+    repair_attempts: int = Field(default=0, ge=0)
+
+
+class NarrativeOutput(BaseModel):
+    """The model-facing envelope. Proposals remain inert until Chronicle approves them."""
+
+    narrative: str
+    state_proposals: list[CanonProposal] = Field(default_factory=list)
+
+    @field_validator("narrative")
+    @classmethod
+    def normalize_narrative(cls, value: str) -> str:
+        return normalize_utf8(value)
 
 
 class GenerateResponse(BaseModel):

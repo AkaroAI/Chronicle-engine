@@ -9,9 +9,17 @@ from chronicle_engine.schemas import ChatMessage
 class OllamaProvider(ModelProvider):
     id = "ollama"
 
-    def __init__(self, base_url: str, timeout_seconds: float = 180.0) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        timeout_seconds: float = 180.0,
+        keep_alive: str = "10m",
+        context_window: int = 32768,
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout_seconds = timeout_seconds
+        self.keep_alive = keep_alive
+        self.context_window = context_window
 
     async def generate(
         self,
@@ -24,7 +32,8 @@ class OllamaProvider(ModelProvider):
             "model": model,
             "messages": [message.model_dump() for message in messages],
             "stream": False,
-            "options": {"temperature": temperature},
+            "keep_alive": self.keep_alive,
+            "options": {"temperature": temperature, "num_ctx": self.context_window},
         }
         async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
             response = await client.post(f"{self.base_url}/api/chat", json=payload)
@@ -43,5 +52,17 @@ class OllamaProvider(ModelProvider):
                 response.raise_for_status()
                 models = [item.get("name") for item in response.json().get("models", [])]
             return {"ok": True, "provider": self.id, "models": models}
-        except Exception as exc:  # health endpoint should report rather than crash
+        except Exception as exc:  # noqa: BLE001 - health reports failures instead of crashing
             return {"ok": False, "provider": self.id, "error": str(exc)}
+
+    async def _lifecycle_request(self, model: str, keep_alive: str) -> None:
+        payload = {"model": model, "prompt": "", "stream": False, "keep_alive": keep_alive}
+        async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+            response = await client.post(f"{self.base_url}/api/generate", json=payload)
+            response.raise_for_status()
+
+    async def load_model(self, model: str) -> None:
+        await self._lifecycle_request(model, self.keep_alive)
+
+    async def unload_model(self, model: str) -> None:
+        await self._lifecycle_request(model, "0")

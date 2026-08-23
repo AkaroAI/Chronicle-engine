@@ -3,7 +3,6 @@ import uvicorn
 from chronicle_engine.api import create_app
 from chronicle_engine.config import get_settings
 
-
 app = create_app()
 
 

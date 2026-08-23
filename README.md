@@ -8,9 +8,19 @@ The core rule is simple:
 
 The engine is intentionally separate from the Android app so the AI can evolve independently and later serve Android, desktop, or web clients through the same API.
 
-## v0.1 goals
+## v0.2 first brain
 
-This first milestone establishes the spine of the system:
+v0.2 keeps the v0.1 API and adds:
+
+- persistent `.env` configuration for Ollama/Qwen
+- Unicode-normalized, UTF-8-safe message handling
+- stronger DM agency and character-knowledge rules
+- structured narrative and review-only state/canon proposals
+- deterministic Lorekeeper checks with one configurable repair pass
+- Ollama keep-alive, context-window, preload, and unload controls
+- expanded unit and API tests
+
+The original spine remains:
 
 - FastAPI HTTP server
 - OpenAI-compatible `/v1/chat/completions` endpoint for the existing Chronicle Android provider
@@ -74,7 +84,8 @@ Then open:
 - Swagger docs: `http://127.0.0.1:8765/docs`
 - Health: `http://127.0.0.1:8765/health`
 
-The default provider is `mock`, so v0.1 can be tested before Ollama is installed.
+The code default remains `mock`, so tests and a first launch work before Ollama is installed.
+Copying `.env.example` opts a machine into the persistent Ollama/Qwen configuration.
 
 ## Local-model provider
 
@@ -82,10 +93,16 @@ When Ollama is installed later, set:
 
 ```env
 CHRONICLE_PROVIDER=ollama
-CHRONICLE_MODEL=<model-name>
+CHRONICLE_MODEL=qwen2.5:14b
+CHRONICLE_OLLAMA_KEEP_ALIVE=10m
+CHRONICLE_OLLAMA_CONTEXT_WINDOW=32768
 ```
 
 Chronicle Engine talks to Ollama internally. Chronicle itself only talks to Chronicle Engine.
+
+The model can also be managed explicitly with `POST /api/v1/models/load` and
+`POST /api/v1/models/unload`. Set `CHRONICLE_OLLAMA_PRELOAD_MODEL=true` to warm it at
+startup, or `CHRONICLE_OLLAMA_UNLOAD_ON_SHUTDOWN=false` to leave it resident.
 
 That separation lets us benchmark and replace the underlying model without changing the app.
 

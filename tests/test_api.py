@@ -50,3 +50,17 @@ def test_native_generate_keeps_changes_as_proposals() -> None:
     assert body["provider"] == "mock"
     assert body["proposals"] == []
     assert "lore_check" in body
+
+
+def test_utf8_round_trip_and_v02_config() -> None:
+    test_client = client()
+    response = test_client.post(
+        "/api/v1/generate",
+        json={"messages": [{"role": "user", "content": "Caféの扉を開く 🗝️"}]},
+    )
+    assert response.status_code == 200
+    assert "Caféの扉を開く 🗝️" in response.json()["response"]
+
+    config = test_client.get("/api/v1/config").json()
+    assert config["output_mode"] == "structured"
+    assert config["ollama_context_window"] == 32768

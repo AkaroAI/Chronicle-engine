@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
@@ -26,12 +27,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     provider = build_provider(settings)
     lorekeeper = Lorekeeper()
-    pipeline = DmPipeline(provider=provider, lorekeeper=lorekeeper, model=settings.model)
+    pipeline = DmPipeline(
+        provider=provider,
+        lorekeeper=lorekeeper,
+        model=settings.model,
+        repair_attempts=settings.lorekeeper_repair_attempts,
+        structured_output=settings.output_mode == "structured",
+    )
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        if settings.ollama_preload_model and provider.id == "ollama":
+            await provider.load_model(settings.model)
+        yield
+        if settings.ollama_unload_on_shutdown and provider.id == "ollama":
+            await provider.unload_model(settings.model)
 
     app = FastAPI(
         title="Chronicle Engine",
         version=__version__,
         description="Local-first AI backend for Chronicle.",
+        lifespan=lifespan,
     )
     app.state.settings = settings
     app.state.provider = provider
@@ -65,7 +81,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "model": settings.model,
             "host": settings.host,
             "port": settings.port,
+            "ollama_keep_alive": settings.ollama_keep_alive,
+            "ollama_context_window": settings.ollama_context_window,
+            "output_mode": settings.output_mode,
         }
+
+    @app.post("/api/v1/models/load")
+    async def load_model() -> dict[str, Any]:
+        await provider.load_model(settings.model)
+        return {"ok": True, "model": settings.model, "loaded": True}
+
+    @app.post("/api/v1/models/unload")
+    async def unload_model() -> dict[str, Any]:
+        await provider.unload_model(settings.model)
+        return {"ok": True, "model": settings.model, "loaded": False}
 
     @app.post("/api/v1/generate", response_model=GenerateResponse)
     async def generate(request: GenerateRequest) -> GenerateResponse:
@@ -77,13 +106,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/v1/chat/completions")
     async def openai_chat(request: OpenAiChatRequest) -> dict[str, Any]:
         if request.stream:
-            raise HTTPException(status_code=400, detail="Streaming is not implemented in v0.1.")
+            raise HTTPException(status_code=400, detail="Streaming is not implemented in v0.2.")
         model = request.model or settings.model
         try:
-            result = await provider.generate(
-                messages=request.messages,
-                model=model,
-                temperature=request.temperature,
+            result = await pipeline.generate(
+                GenerateRequest(messages=request.messages, temperature=request.temperature),
+                model_override=model,
             )
         except Exception as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
@@ -97,7 +125,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "choices": [
                 {
                     "index": 0,
-                    "message": {"role": "assistant", "content": result.text},
+                    "message": {"role": "assistant", "content": result.response},
                     "finish_reason": "stop",
                 }
             ],
