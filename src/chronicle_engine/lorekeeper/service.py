@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from chronicle_engine.schemas import CampaignContext, LoreCheck
 
 
@@ -16,16 +18,46 @@ class Lorekeeper:
         "you confess ",
     )
 
-    async def check(self, response: str, campaign: CampaignContext | None) -> LoreCheck:
+    async def check(
+        self,
+        response: str,
+        campaign: CampaignContext | None,
+        *,
+        player_input: str = "",
+        player_character_names: set[str] | None = None,
+    ) -> LoreCheck:
         normalized = response.strip()
         if not normalized:
             return LoreCheck(passed=False, confidence=1.0, issues=["Empty storyteller response."])
 
         issues: list[str] = []
         lowered = normalized.casefold()
+        # NPC dialogue naturally contains phrases such as "you think" and "you feel".
+        # Agency checks apply to narrator assertions, not quoted character speech.
+        narrator_only = re.sub(
+            r'"[^"\n]*"|“[^”\n]*”|(?<!\w)\u0027[^\u0027\n]+\u0027(?!\w)', "", lowered
+        )
         for phrase in self._agency_phrases:
-            if phrase in lowered:
+            if phrase in narrator_only:
                 issues.append(f"Possible player-agency violation: '{phrase.strip()}'.")
+
+        source_dialogue = player_input.casefold()
+        for name in player_character_names or set():
+            for paragraph in re.split(r"\n\s*\n", normalized):
+                if name.casefold() not in paragraph.casefold():
+                    continue
+                quotes = re.findall(r'"([^"\n]{2,})"|“([^”\n]{2,})”', paragraph)
+                quotes += [
+                    (quote, "")
+                    for quote in re.findall(r"(?<!\w)'([^'\n]{2,})'(?!\w)", paragraph)
+                ]
+                for quote_parts in quotes:
+                    quote = next((part for part in quote_parts if part), "")
+                    if quote.strip().casefold() not in source_dialogue:
+                        issues.append(
+                            f"Possible invented dialogue for player-controlled character {name}."
+                        )
+                        break
 
         # A secret appearing verbatim is a high-signal leak. This is deliberately
         # conservative; semantic contradiction detection can build on this boundary.

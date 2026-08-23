@@ -13,7 +13,8 @@ from chronicle_engine.config import Settings, get_settings
 from chronicle_engine.dm.pipeline import DmPipeline
 from chronicle_engine.lorekeeper.service import Lorekeeper
 from chronicle_engine.providers import build_provider
-from chronicle_engine.schemas import ChatMessage, GenerateRequest, GenerateResponse
+from chronicle_engine.schemas import ChatMessage, DirectorProfile, GenerateRequest, GenerateResponse
+from chronicle_engine.transcripts import TranscriptRecorder
 
 
 class OpenAiChatRequest(BaseModel):
@@ -27,12 +28,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     provider = build_provider(settings)
     lorekeeper = Lorekeeper()
+    transcript_recorder = TranscriptRecorder(
+        enabled=settings.debug_transcript_log,
+        path=settings.debug_transcript_path,
+        max_bytes=settings.debug_transcript_max_bytes,
+    )
     pipeline = DmPipeline(
         provider=provider,
         lorekeeper=lorekeeper,
         model=settings.model,
         repair_attempts=settings.lorekeeper_repair_attempts,
         structured_output=settings.output_mode == "structured",
+        transcript_recorder=transcript_recorder,
     )
 
     @asynccontextmanager
@@ -86,6 +93,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "ollama_think": settings.ollama_think,
             "ollama_max_output_tokens": settings.ollama_max_output_tokens,
             "output_mode": settings.output_mode,
+            "director_narrative_style": settings.director_narrative_style,
+            "director_dm_commentary": settings.director_dm_commentary,
+            "director_romance_intensity": settings.director_romance_intensity,
+            "debug_transcript_log": settings.debug_transcript_log,
         }
 
     @app.post("/api/v1/models/load")
@@ -110,24 +121,68 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if request.stream:
             raise HTTPException(status_code=400, detail="Streaming is not implemented in v0.2.")
         model = request.model or settings.model
+        request_id = uuid.uuid4().hex
+        transcript_recorder.record(
+            "openai_request",
+            request_id=request_id,
+            model=model,
+            messages=[message.model_dump() for message in request.messages],
+            temperature=request.temperature,
+        )
         try:
-            result = await pipeline.generate(
-                GenerateRequest(messages=request.messages, temperature=request.temperature),
-                model_override=model,
-            )
+            if is_machine_readable_request(request.messages):
+                raw_result = await provider.generate(
+                    messages=request.messages,
+                    model=model,
+                    temperature=request.temperature,
+                )
+                content = raw_result.text
+                response_model = raw_result.model
+                response_mode = "machine_readable"
+            else:
+                result = await pipeline.generate(
+                    GenerateRequest(
+                        messages=request.messages,
+                        temperature=request.temperature,
+                        director=DirectorProfile(
+                            player_name=settings.director_player_name,
+                            narrative_style=settings.director_narrative_style,
+                            dm_commentary=settings.director_dm_commentary,
+                            romance_intensity=settings.director_romance_intensity,
+                            all_intimate_characters_are_adults=(
+                                settings.director_all_intimate_characters_are_adults
+                            ),
+                        ),
+                    ),
+                    model_override=model,
+                )
+                content = result.response
+                response_model = result.model
+                response_mode = "story"
         except Exception as exc:
+            transcript_recorder.record(
+                "openai_error", request_id=request_id, error=type(exc).__name__, detail=str(exc)
+            )
             raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+        transcript_recorder.record(
+            "openai_response",
+            request_id=request_id,
+            mode=response_mode,
+            model=response_model,
+            content=content,
+        )
 
         now = int(time.time())
         return {
             "id": f"chatcmpl-{uuid.uuid4().hex}",
             "object": "chat.completion",
             "created": now,
-            "model": result.model,
+            "model": response_model,
             "choices": [
                 {
                     "index": 0,
-                    "message": {"role": "assistant", "content": result.response},
+                    "message": {"role": "assistant", "content": content},
                     "finish_reason": "stop",
                 }
             ],
@@ -135,3 +190,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     return app
+
+
+def is_machine_readable_request(messages: list[ChatMessage]) -> bool:
+    """Let Chronicle's analyzers receive the exact JSON shape they requested."""
+    system_text = "\n".join(
+        message.content for message in messages if message.role == "system"
+    ).casefold()
+    json_only_markers = (
+        "return only a json",
+        "return only valid json",
+        "output only a json",
+        "output only valid json",
+        "continuity and canonical-record change detector",
+    )
+    return any(marker in system_text for marker in json_only_markers)
