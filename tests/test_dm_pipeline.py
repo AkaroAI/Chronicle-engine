@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 
 from chronicle_engine.dm.output import parse_narrative_output
-from chronicle_engine.dm.pipeline import DmPipeline
+from chronicle_engine.dm.pipeline import DmPipeline, infer_player_controlled_names
 from chronicle_engine.lorekeeper.service import Lorekeeper
 from chronicle_engine.providers.base import ModelProvider, ProviderResult
 from chronicle_engine.schemas import ChatMessage, GenerateRequest
@@ -102,6 +102,19 @@ async def test_client_system_prompt_cannot_follow_channel_boundary() -> None:
     )
 
 
+async def test_director_prompt_encodes_interpretive_method_and_player_agency() -> None:
+    provider = SequenceProvider(['{"narrative":"Yuki waits for Asira.","state_proposals":[]}'])
+    pipeline = DmPipeline(provider, Lorekeeper(), "qwen-test")
+    await pipeline.generate(
+        GenerateRequest(messages=[ChatMessage(role="user", content="Asira reaches for Yuki.")])
+    )
+    prompt = provider.calls[0][0].content
+    assert "what does this reveal, change, test, or invite?" in prompt
+    assert "bodily reactions" in prompt
+    assert "customer-service" in prompt
+    assert "explain capabilities" in prompt
+
+
 async def test_lorekeeper_repairs_player_agency_once() -> None:
     provider = SequenceProvider(
         [
@@ -164,3 +177,46 @@ def test_truncated_envelope_recovers_narrative_without_json_artifacts() -> None:
 def test_mid_narrative_truncation_recovers_plain_text() -> None:
     output = parse_narrative_output('{"narrative":"The lantern dims as Yuki')
     assert output.narrative == "The lantern dims as Yuki"
+
+
+def test_player_character_is_inferred_from_third_person_action() -> None:
+    names = infer_player_controlled_names(
+        [ChatMessage(role="user", content='Asira asks, "What does everyone think?"')]
+    )
+    assert names == {"Asira"}
+
+
+async def test_lorekeeper_rejects_invented_player_character_dialogue() -> None:
+    result = await Lorekeeper().check(
+        'Asira turns to the group. "Then I will cross first."',
+        None,
+        player_input='Asira asks, "What does everyone think?"',
+        player_character_names={"Asira"},
+    )
+    assert result.passed is False
+    assert "invented dialogue" in result.issues[0]
+
+
+async def test_lorekeeper_allows_player_dialogue_from_source() -> None:
+    result = await Lorekeeper().check(
+        'Asira faces the group. "What does everyone think?"',
+        None,
+        player_input='Asira asks, "What does everyone think?"',
+        player_character_names={"Asira"},
+    )
+    assert result.passed is True
+
+
+async def test_lorekeeper_allows_npcs_to_answer_player_character() -> None:
+    narrative = """Asira's suggestion settles over the group—not an order, but an invitation.
+
+Rhea looks toward the bridge. "Pairs make sense. Nobody crosses alone."
+
+Yuki looks back to Asira. "If everyone agrees... I'll go."""
+    result = await Lorekeeper().check(
+        narrative,
+        None,
+        player_input='"What do you all think?" Asira asks.',
+        player_character_names={"Asira"},
+    )
+    assert result.passed is True

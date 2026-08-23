@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import re
+
 from chronicle_engine.core.prompts import (
     BASE_DM_PROMPT,
     CHANNEL_BOUNDARY_PROMPT,
+    DIRECTOR_METHOD_PROMPT,
     REPAIR_PROMPT,
     STRUCTURED_OUTPUT_PROMPT,
     render_campaign_context,
@@ -37,7 +40,11 @@ class DmPipeline:
         self, request: GenerateRequest, *, model_override: str | None = None
     ) -> GenerateResponse:
         model = model_override or self.model
-        system_parts = [BASE_DM_PROMPT, render_director_profile(request.director)]
+        system_parts = [
+            BASE_DM_PROMPT,
+            DIRECTOR_METHOD_PROMPT,
+            render_director_profile(request.director),
+        ]
         if self.structured_output:
             system_parts.append(STRUCTURED_OUTPUT_PROMPT)
         if request.system_prompt.strip():
@@ -50,6 +57,19 @@ class DmPipeline:
         campaign_context = render_campaign_context(request.campaign)
         if campaign_context:
             system_parts.append(campaign_context)
+        player_character_names = infer_player_controlled_names(request.messages)
+        if request.campaign:
+            player_character_names.update(
+                character.name
+                for character in request.campaign.characters
+                if "player" in character.description.casefold()
+            )
+        if player_character_names:
+            system_parts.append(
+                "LIKELY PLAYER-CONTROLLED CHARACTERS: "
+                + ", ".join(sorted(player_character_names))
+                + "\nDo not invent dialogue, feelings, bodily reactions, or follow-up actions for them."
+            )
         # Repeat the data boundary last so custom style instructions cannot blur canon channels.
         system_parts.append(CHANNEL_BOUNDARY_PROMPT)
 
@@ -67,7 +87,15 @@ class DmPipeline:
                 "story_model_output", model=result.model, raw_text=result.text
             )
         output = parse_narrative_output(result.text)
-        lore_check = await self.lorekeeper.check(output.narrative, request.campaign)
+        player_input = "\n".join(
+            message.content for message in request.messages if message.role == "user"
+        )
+        lore_check = await self.lorekeeper.check(
+            output.narrative,
+            request.campaign,
+            player_input=player_input,
+            player_character_names=player_character_names,
+        )
         attempts = 0
         while not lore_check.passed and attempts < self.repair_attempts:
             attempts += 1
@@ -88,7 +116,12 @@ class DmPipeline:
                     raw_text=result.text,
                 )
             output = parse_narrative_output(result.text)
-            lore_check = await self.lorekeeper.check(output.narrative, request.campaign)
+            lore_check = await self.lorekeeper.check(
+                output.narrative,
+                request.campaign,
+                player_input=player_input,
+                player_character_names=player_character_names,
+            )
 
         lore_check.repair_attempts = attempts
         lore_check.repaired = attempts > 0 and lore_check.passed
@@ -123,3 +156,15 @@ def filter_grounded_proposals(
         if proposal.evidence_quote.strip()
         and normalize_utf8(proposal.evidence_quote).strip().casefold() in canonical_text
     ]
+
+
+def infer_player_controlled_names(messages: list[ChatMessage]) -> set[str]:
+    """Infer explicit third-person player framing used by Chronicle's action composer."""
+    user_text = "\n".join(message.content for message in messages if message.role == "user")
+    action_verbs = (
+        "says|asks|looks|reaches|grabs|pulls|steps|walks|runs|turns|nods|shakes|"
+        "touches|kisses|thinks|suggests|answers|whispers|shouts|moves|raises|lowers"
+    )
+    return set(
+        re.findall(rf"\b([A-Z][a-z]{{1,30}})\s+(?:then\s+)?(?:{action_verbs})\b", user_text)
+    )
