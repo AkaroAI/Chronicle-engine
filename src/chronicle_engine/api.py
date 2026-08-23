@@ -14,6 +14,7 @@ from chronicle_engine.dm.pipeline import DmPipeline
 from chronicle_engine.lorekeeper.service import Lorekeeper
 from chronicle_engine.providers import build_provider
 from chronicle_engine.schemas import ChatMessage, DirectorProfile, GenerateRequest, GenerateResponse
+from chronicle_engine.transcripts import TranscriptRecorder
 
 
 class OpenAiChatRequest(BaseModel):
@@ -27,12 +28,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     provider = build_provider(settings)
     lorekeeper = Lorekeeper()
+    transcript_recorder = TranscriptRecorder(
+        enabled=settings.debug_transcript_log,
+        path=settings.debug_transcript_path,
+        max_bytes=settings.debug_transcript_max_bytes,
+    )
     pipeline = DmPipeline(
         provider=provider,
         lorekeeper=lorekeeper,
         model=settings.model,
         repair_attempts=settings.lorekeeper_repair_attempts,
         structured_output=settings.output_mode == "structured",
+        transcript_recorder=transcript_recorder,
     )
 
     @asynccontextmanager
@@ -89,6 +96,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "director_narrative_style": settings.director_narrative_style,
             "director_dm_commentary": settings.director_dm_commentary,
             "director_romance_intensity": settings.director_romance_intensity,
+            "debug_transcript_log": settings.debug_transcript_log,
         }
 
     @app.post("/api/v1/models/load")
@@ -113,6 +121,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if request.stream:
             raise HTTPException(status_code=400, detail="Streaming is not implemented in v0.2.")
         model = request.model or settings.model
+        request_id = uuid.uuid4().hex
+        transcript_recorder.record(
+            "openai_request",
+            request_id=request_id,
+            model=model,
+            messages=[message.model_dump() for message in request.messages],
+            temperature=request.temperature,
+        )
         try:
             if is_machine_readable_request(request.messages):
                 raw_result = await provider.generate(
@@ -122,6 +138,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
                 content = raw_result.text
                 response_model = raw_result.model
+                response_mode = "machine_readable"
             else:
                 result = await pipeline.generate(
                     GenerateRequest(
@@ -141,8 +158,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
                 content = result.response
                 response_model = result.model
+                response_mode = "story"
         except Exception as exc:
+            transcript_recorder.record(
+                "openai_error", request_id=request_id, error=type(exc).__name__, detail=str(exc)
+            )
             raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+        transcript_recorder.record(
+            "openai_response",
+            request_id=request_id,
+            mode=response_mode,
+            model=response_model,
+            content=content,
+        )
 
         now = int(time.time())
         return {

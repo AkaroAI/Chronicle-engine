@@ -13,6 +13,7 @@ from chronicle_engine.lorekeeper.service import Lorekeeper
 from chronicle_engine.providers.base import ModelProvider
 from chronicle_engine.schemas import CanonProposal, ChatMessage, GenerateRequest, GenerateResponse
 from chronicle_engine.text import normalize_utf8
+from chronicle_engine.transcripts import TranscriptRecorder
 
 
 class DmPipeline:
@@ -23,12 +24,14 @@ class DmPipeline:
         model: str,
         repair_attempts: int = 1,
         structured_output: bool = True,
+        transcript_recorder: TranscriptRecorder | None = None,
     ) -> None:
         self.provider = provider
         self.lorekeeper = lorekeeper
         self.model = model
         self.repair_attempts = repair_attempts
         self.structured_output = structured_output
+        self.transcript_recorder = transcript_recorder
 
     async def generate(
         self, request: GenerateRequest, *, model_override: str | None = None
@@ -59,6 +62,10 @@ class DmPipeline:
             model=model,
             temperature=request.temperature,
         )
+        if self.transcript_recorder:
+            self.transcript_recorder.record(
+                "story_model_output", model=result.model, raw_text=result.text
+            )
         output = parse_narrative_output(result.text)
         lore_check = await self.lorekeeper.check(output.narrative, request.campaign)
         attempts = 0
@@ -73,6 +80,13 @@ class DmPipeline:
                 model=model,
                 temperature=min(request.temperature, 0.3),
             )
+            if self.transcript_recorder:
+                self.transcript_recorder.record(
+                    "story_repair_output",
+                    model=result.model,
+                    attempt=attempts,
+                    raw_text=result.text,
+                )
             output = parse_narrative_output(result.text)
             lore_check = await self.lorekeeper.check(output.narrative, request.campaign)
 

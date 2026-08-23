@@ -34,6 +34,9 @@ class Settings(BaseSettings):
         "off", "fade_to_black", "mature", "explicit_adults"
     ] = "mature"
     director_all_intimate_characters_are_adults: bool = False
+    debug_transcript_log: bool = False
+    debug_transcript_path: str = ".debug/transcripts.jsonl"
+    debug_transcript_max_bytes: int = 5_000_000
 
 
 @lru_cache(maxsize=1)
