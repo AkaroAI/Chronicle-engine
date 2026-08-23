@@ -27,3 +27,9 @@ class ModelProvider(ABC):
 
     async def health(self) -> dict[str, object]:
         return {"ok": True, "provider": self.id}
+
+    async def load_model(self, model: str) -> None:
+        """Optionally load a model into memory."""
+
+    async def unload_model(self, model: str) -> None:
+        """Optionally release a model from memory."""
