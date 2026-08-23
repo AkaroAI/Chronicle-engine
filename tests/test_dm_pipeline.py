@@ -192,6 +192,24 @@ def test_player_character_is_inferred_from_third_person_action() -> None:
     assert names == {"Asira"}
 
 
+def test_two_player_controlled_names_are_inferred_from_shared_action() -> None:
+    names = infer_player_controlled_names(
+        [ChatMessage(role="user", content="Yuki and Asira both hold hands.")]
+    )
+    assert names == {"Yuki", "Asira"}
+
+
+async def test_lorekeeper_rejects_unrequested_player_movement() -> None:
+    result = await Lorekeeper().check(
+        "Yuki and Asira walk deeper into the village.",
+        None,
+        player_input="Yuki and Asira both hold hands.",
+        player_character_names={"Yuki", "Asira"},
+    )
+    assert result.passed is False
+    assert any("unrequested movement" in issue for issue in result.issues)
+
+
 async def test_lorekeeper_rejects_invented_player_character_dialogue() -> None:
     result = await Lorekeeper().check(
         'Asira turns to the group. "Then I will cross first."',

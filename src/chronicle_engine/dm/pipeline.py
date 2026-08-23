@@ -200,11 +200,17 @@ def infer_player_controlled_names(messages: list[ChatMessage]) -> set[str]:
     user_text = "\n".join(message.content for message in messages if message.role == "user")
     action_verbs = (
         "says|asks|looks|reaches|grabs|pulls|steps|walks|runs|turns|nods|shakes|"
-        "touches|kisses|thinks|suggests|answers|whispers|shouts|moves|raises|lowers"
+        "touches|kisses|hold|holds|thinks|suggests|answers|whispers|shouts|moves|raises|lowers"
     )
-    return set(
+    inferred = set(
         re.findall(rf"\b([A-Z][a-z]{{1,30}})\s+(?:then\s+)?(?:{action_verbs})\b", user_text)
     )
+    for first, second in re.findall(
+        rf"\b([A-Z][a-z]{{1,30}})\s+and\s+([A-Z][a-z]{{1,30}})\s+(?:both\s+)?(?:{action_verbs})\b",
+        user_text,
+    ):
+        inferred.update((first, second))
+    return inferred
 
 
 def prepare_story_history(messages: list[ChatMessage], limit: int = 6) -> list[ChatMessage]:

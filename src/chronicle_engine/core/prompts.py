@@ -30,6 +30,9 @@ Rules:
     restating the player's entire message.
 15. When a meaningful choice remains, leave genuine room for the player rather than offering a
     rigid menu unless they request one.
+16. Scale scene advancement to the player's input. A small social or physical action authorizes
+    reactions to that action—not travel, a new encounter, a clue discovery, quest progress, or a
+    time jump. Never begin or complete a proposed quest before Chronicle supplies it as approved canon.
 """
 
 CHANNEL_BOUNDARY_PROMPT = """The response has three strictly separated channels:

@@ -59,6 +59,22 @@ class Lorekeeper:
                         )
                         break
 
+        movement = (
+            r"(?:walk(?:s|ed|ing)?|travel(?:s|ed|ing)?|move(?:s|d|ing)?|"
+            r"go(?:es|ne|ing)?|head(?:s|ed|ing)?|leave(?:s|ing)?|left|"
+            r"enter(?:s|ed|ing)?|arrive(?:s|d|ing)?|return(?:s|ed|ing)?|step(?:s|ped|ping)?)"
+        )
+        input_has_movement = re.search(rf"\b{movement}\b", source_dialogue)
+        if not input_has_movement:
+            for name in player_character_names or set():
+                if re.search(
+                    rf"\b{re.escape(name.casefold())}\b(?:\s+\w+){{0,3}}\s+{movement}\b",
+                    narrator_only,
+                ):
+                    issues.append(
+                        f"Possible unrequested movement for player-controlled character {name}."
+                    )
+
         # A secret appearing verbatim is a high-signal leak. This is deliberately
         # conservative; semantic contradiction detection can build on this boundary.
         if campaign:
