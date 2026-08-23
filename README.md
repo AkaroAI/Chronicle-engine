@@ -8,6 +8,22 @@ The core rule is simple:
 
 The engine is intentionally separate from the Android app so the AI can evolve independently and later serve Android, desktop, or web clients through the same API.
 
+## v0.3 Director's Voice
+
+v0.3 adds the campaign personality layer:
+
+- cinematic narration that interprets player intent without stealing player agency
+- distinct group and character reactions
+- optional, warm fourth-wall DM commentary
+- configurable narrative, commentary, and adult-romance preferences
+- physically separate `narrative` and non-canonical `dm_commentary` channels
+- evidence-gated proposals that must quote the narrative channel exactly
+- a deterministic firewall that prevents commentary-only inventions entering lore
+- backward-compatible combined display text for the existing Android client
+
+The native response exposes `narrative` and `dm_commentary` separately. Older OpenAI-compatible
+clients receive both in one message, separated by a rule and a `🎲 DM —` label.
+
 ## v0.2 first brain
 
 v0.2 keeps the v0.1 API and adds:

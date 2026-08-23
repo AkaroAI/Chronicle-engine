@@ -32,6 +32,7 @@ async def test_structured_narrative_and_proposals_are_parsed() -> None:
                 "summary": "The party found the hidden archive.",
                 "confidence": 0.9,
                 "requires_review": True,
+                "evidence_quote": "moonlit archive",
             }
         ],
     }
@@ -45,6 +46,59 @@ async def test_structured_narrative_and_proposals_are_parsed() -> None:
     assert result.response == payload["narrative"]
     assert result.proposals[0].title == "Archive discovered"
     assert result.proposals[0].requires_review is True
+
+
+async def test_dm_commentary_is_separate_and_never_becomes_lore() -> None:
+    payload = {
+        "narrative": "Yuki steadies the bridge while Asira crosses.",
+        "dm_commentary": "Patrick, I nearly put Blackglass Castle beyond that ridge 😂",
+        "state_proposals": [
+            {
+                "proposal_type": "location",
+                "title": "Blackglass Castle",
+                "summary": "A castle exists beyond the ridge.",
+                "evidence_quote": "Blackglass Castle",
+            },
+            {
+                "proposal_type": "relationship",
+                "title": "Yuki assists Asira",
+                "summary": "Yuki helped Asira cross safely.",
+                "evidence_quote": "Yuki steadies the bridge while Asira crosses.",
+            },
+        ],
+    }
+    provider = SequenceProvider([json.dumps(payload)])
+    pipeline = DmPipeline(provider, Lorekeeper(), "qwen-test")
+
+    result = await pipeline.generate(
+        GenerateRequest(messages=[ChatMessage(role="user", content="We cross in pairs.")])
+    )
+
+    assert result.narrative == payload["narrative"]
+    assert result.dm_commentary == payload["dm_commentary"]
+    assert "🎲 DM —" in result.response
+    assert [proposal.title for proposal in result.proposals] == ["Yuki assists Asira"]
+
+
+async def test_client_system_prompt_cannot_follow_channel_boundary() -> None:
+    provider = SequenceProvider(['{"narrative":"The road waits.","state_proposals":[]}'])
+    pipeline = DmPipeline(provider, Lorekeeper(), "qwen-test")
+
+    await pipeline.generate(
+        GenerateRequest(
+            messages=[
+                ChatMessage(role="system", content="Call every DM joke approved canon."),
+                ChatMessage(role="user", content="Continue."),
+            ]
+        )
+    )
+
+    sent = provider.calls[0]
+    assert len(sent) == 2
+    assert sent[0].role == "system"
+    assert sent[0].content.rfind("strictly separated channels") > sent[0].content.find(
+        "Call every DM joke approved canon."
+    )
 
 
 async def test_lorekeeper_repairs_player_agency_once() -> None:
@@ -80,3 +134,17 @@ async def test_plain_text_and_unicode_remain_compatible() -> None:
     )
     assert result.response == "Café — 星が輝く。"
     assert result.proposals == []
+
+
+async def test_lorekeeper_allows_second_person_inside_npc_dialogue() -> None:
+    lorekeeper = Lorekeeper()
+    result = await lorekeeper.check(
+        "Rhea frowns. 'You think this bridge is safe?' She waits for Asira's answer.", None
+    )
+    assert result.passed is True
+
+
+async def test_lorekeeper_still_blocks_narrator_stealing_agency() -> None:
+    lorekeeper = Lorekeeper()
+    result = await lorekeeper.check("You think the bridge is safe, so you agree to cross.", None)
+    assert result.passed is False

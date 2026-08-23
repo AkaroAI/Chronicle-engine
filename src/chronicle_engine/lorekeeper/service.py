@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from chronicle_engine.schemas import CampaignContext, LoreCheck
 
 
@@ -23,8 +25,13 @@ class Lorekeeper:
 
         issues: list[str] = []
         lowered = normalized.casefold()
+        # NPC dialogue naturally contains phrases such as "you think" and "you feel".
+        # Agency checks apply to narrator assertions, not quoted character speech.
+        narrator_only = re.sub(
+            r'"[^"\n]*"|“[^”\n]*”|(?<!\w)\u0027[^\u0027\n]+\u0027(?!\w)', "", lowered
+        )
         for phrase in self._agency_phrases:
-            if phrase in lowered:
+            if phrase in narrator_only:
                 issues.append(f"Possible player-agency violation: '{phrase.strip()}'.")
 
         # A secret appearing verbatim is a high-signal leak. This is deliberately

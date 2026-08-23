@@ -17,6 +17,9 @@ ProposalType = Literal[
     "faction",
     "world_state",
 ]
+NarrativeStyle = Literal["cinematic", "literary", "balanced", "concise"]
+DmCommentaryLevel = Literal["off", "rare", "balanced", "frequent"]
+RomanceIntensity = Literal["off", "fade_to_black", "mature", "explicit_adults"]
 
 
 class ChatMessage(BaseModel):
@@ -58,6 +61,21 @@ class CampaignContext(BaseModel):
     unresolved_threads: list[str] = Field(default_factory=list)
 
 
+class DirectorProfile(BaseModel):
+    """Per-campaign storytelling and player-rapport preferences."""
+
+    player_name: str = ""
+    narrative_style: NarrativeStyle = "cinematic"
+    dm_commentary: DmCommentaryLevel = "balanced"
+    interpretive_insight: bool = True
+    group_reactivity: bool = True
+    preserve_player_wording: bool = True
+    romance_intensity: RomanceIntensity = "mature"
+    all_intimate_characters_are_adults: bool = False
+    hard_boundaries: list[str] = Field(default_factory=list)
+    style_notes: list[str] = Field(default_factory=list)
+
+
 class CanonProposal(BaseModel):
     proposal_type: ProposalType
     title: str
@@ -66,6 +84,7 @@ class CanonProposal(BaseModel):
     confidence: float = Field(default=0.5, ge=0.0, le=1.0)
     requires_review: bool = True
     source_message_ids: list[str] = Field(default_factory=list)
+    evidence_quote: str = ""
 
 
 class GenerateRequest(BaseModel):
@@ -73,6 +92,7 @@ class GenerateRequest(BaseModel):
     campaign: CampaignContext | None = None
     system_prompt: str = ""
     temperature: float = Field(default=0.7, ge=0.0, le=1.5)
+    director: DirectorProfile = Field(default_factory=DirectorProfile)
 
 
 class LoreCheck(BaseModel):
@@ -87,6 +107,7 @@ class NarrativeOutput(BaseModel):
     """The model-facing envelope. Proposals remain inert until Chronicle approves them."""
 
     narrative: str
+    dm_commentary: str = ""
     state_proposals: list[CanonProposal] = Field(default_factory=list)
 
     @field_validator("narrative")
@@ -94,9 +115,16 @@ class NarrativeOutput(BaseModel):
     def normalize_narrative(cls, value: str) -> str:
         return normalize_utf8(value)
 
+    @field_validator("dm_commentary")
+    @classmethod
+    def normalize_commentary(cls, value: str) -> str:
+        return normalize_utf8(value)
+
 
 class GenerateResponse(BaseModel):
     response: str
+    narrative: str = ""
+    dm_commentary: str = ""
     proposals: list[CanonProposal] = Field(default_factory=list)
     lore_check: LoreCheck = Field(default_factory=LoreCheck)
     provider: str

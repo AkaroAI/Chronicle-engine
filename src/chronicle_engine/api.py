@@ -13,7 +13,7 @@ from chronicle_engine.config import Settings, get_settings
 from chronicle_engine.dm.pipeline import DmPipeline
 from chronicle_engine.lorekeeper.service import Lorekeeper
 from chronicle_engine.providers import build_provider
-from chronicle_engine.schemas import ChatMessage, GenerateRequest, GenerateResponse
+from chronicle_engine.schemas import ChatMessage, DirectorProfile, GenerateRequest, GenerateResponse
 
 
 class OpenAiChatRequest(BaseModel):
@@ -86,6 +86,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "ollama_think": settings.ollama_think,
             "ollama_max_output_tokens": settings.ollama_max_output_tokens,
             "output_mode": settings.output_mode,
+            "director_narrative_style": settings.director_narrative_style,
+            "director_dm_commentary": settings.director_dm_commentary,
+            "director_romance_intensity": settings.director_romance_intensity,
         }
 
     @app.post("/api/v1/models/load")
@@ -112,7 +115,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         model = request.model or settings.model
         try:
             result = await pipeline.generate(
-                GenerateRequest(messages=request.messages, temperature=request.temperature),
+                GenerateRequest(
+                    messages=request.messages,
+                    temperature=request.temperature,
+                    director=DirectorProfile(
+                        player_name=settings.director_player_name,
+                        narrative_style=settings.director_narrative_style,
+                        dm_commentary=settings.director_dm_commentary,
+                        romance_intensity=settings.director_romance_intensity,
+                        all_intimate_characters_are_adults=(
+                            settings.director_all_intimate_characters_are_adults
+                        ),
+                    ),
+                ),
                 model_override=model,
             )
         except Exception as exc:
