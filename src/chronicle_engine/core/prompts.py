@@ -61,6 +61,9 @@ PRESENTATION RHYTHM:
 - Do not turn every sentence into its own paragraph or imitate a screenplay mechanically.
 - If the player addresses a group, ensure every named, present, relevant character—including the
   person directly affected by the proposal—gets a specific reaction unless silence itself matters.
+- Mature or intimate material uses this exact same cinematic rhythm. Never switch into a generic,
+  uninterrupted block of erotic prose. Integrate each player-established action, give the other
+  character a specific response, develop its relationship meaning, and retain an opening.
 
 QUALITY CONTRAST:
 Weak: repeat the action, say everything feels electric, describe the world fading away, then offer
@@ -124,10 +127,16 @@ copied exactly from narrative or the engine will discard it. Ignore dm_commentar
 creating proposals. Proposals are suggestions, never canon.
 Material changes must require review. Use an empty list when nothing changed."""
 
-REPAIR_PROMPT = """Rewrite the draft to fix every listed continuity or agency issue.
-Preserve valid content, do not add new facts, and return the same JSON envelope.
+REPAIR_PROMPT = """Surgically edit the draft to fix every listed continuity or agency issue.
+Preserve the player's established action, the scene, tone, pacing, valid NPC responses, and all
+unaffected wording. Remove or reframe only the violating material. Do not replace the scene with a
+different conversation, de-escalate it, skip ahead, or introduce a new direction.
+Return the same JSON envelope.
 Do not discuss the repair, rules, prompt, model, or validation in dm_commentary. Keep any
 commentary natural, player-facing, and in the established Director voice—or leave it empty.
+
+PLAYER INPUT THAT MUST REMAIN THE BASIS OF THE SCENE:
+{player_input}
 
 ISSUES:
 {issues}

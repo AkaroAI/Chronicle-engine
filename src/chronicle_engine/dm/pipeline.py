@@ -75,8 +75,16 @@ class DmPipeline:
 
         messages = [
             ChatMessage(role="system", content="\n\n".join(system_parts)),
-            *(message for message in request.messages if message.role != "system"),
+            *prepare_story_history(request.messages),
         ]
+        player_input = next(
+            (
+                message.content
+                for message in reversed(request.messages)
+                if message.role == "user"
+            ),
+            "",
+        )
         result = await self.provider.generate(
             messages=messages,
             model=model,
@@ -87,24 +95,27 @@ class DmPipeline:
                 "story_model_output", model=result.model, raw_text=result.text
             )
         output = parse_narrative_output(result.text)
-        player_input = "\n".join(
+        if request.director.narrative_style == "cinematic":
+            output.narrative = shape_cinematic_paragraphs(output.narrative)
+        all_player_input = "\n".join(
             message.content for message in request.messages if message.role == "user"
         )
         lore_check = await self.lorekeeper.check(
             output.narrative,
             request.campaign,
-            player_input=player_input,
+            player_input=all_player_input,
             player_character_names=player_character_names,
         )
         attempts = 0
         while not lore_check.passed and attempts < self.repair_attempts:
             attempts += 1
             repair = REPAIR_PROMPT.format(
+                player_input=player_input,
                 issues="\n".join(f"- {issue}" for issue in lore_check.issues),
                 draft=result.text,
             )
             result = await self.provider.generate(
-                messages=[messages[0], ChatMessage(role="user", content=repair)],
+                messages=[*messages, ChatMessage(role="user", content=repair)],
                 model=model,
                 temperature=min(request.temperature, 0.3),
             )
@@ -116,10 +127,12 @@ class DmPipeline:
                     raw_text=result.text,
                 )
             output = parse_narrative_output(result.text)
+            if request.director.narrative_style == "cinematic":
+                output.narrative = shape_cinematic_paragraphs(output.narrative)
             lore_check = await self.lorekeeper.check(
                 output.narrative,
                 request.campaign,
-                player_input=player_input,
+                player_input=all_player_input,
                 player_character_names=player_character_names,
             )
 
@@ -168,3 +181,30 @@ def infer_player_controlled_names(messages: list[ChatMessage]) -> set[str]:
     return set(
         re.findall(rf"\b([A-Z][a-z]{{1,30}})\s+(?:then\s+)?(?:{action_verbs})\b", user_text)
     )
+
+
+def prepare_story_history(messages: list[ChatMessage], limit: int = 6) -> list[ChatMessage]:
+    """Keep recent story context while removing old transport envelopes and DM asides."""
+    cleaned: list[ChatMessage] = []
+    for message in messages:
+        if message.role == "system":
+            continue
+        content = message.content
+        if message.role == "assistant":
+            stripped = content.lstrip()
+            if stripped.startswith(("{", "```")):
+                parsed = parse_narrative_output(content)
+                content = parsed.narrative
+            commentary_marker = "\n\n---\n\n🎲 DM —"
+            if commentary_marker in content:
+                content = content.split(commentary_marker, 1)[0].rstrip()
+        cleaned.append(ChatMessage(role=message.role, content=content))
+    return cleaned[-limit:]
+
+
+def shape_cinematic_paragraphs(narrative: str) -> str:
+    """Restore readable cinematic beats when a local model returns one dense paragraph."""
+    if len(narrative) < 180 or "\n\n" in narrative:
+        return narrative
+    shaped = re.sub(r'([.!?]["”]?)\s+(?=[A-Z])', r"\1\n\n", narrative)
+    return shaped.strip()

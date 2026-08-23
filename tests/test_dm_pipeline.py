@@ -3,7 +3,12 @@ from __future__ import annotations
 import json
 
 from chronicle_engine.dm.output import parse_narrative_output
-from chronicle_engine.dm.pipeline import DmPipeline, infer_player_controlled_names
+from chronicle_engine.dm.pipeline import (
+    DmPipeline,
+    infer_player_controlled_names,
+    prepare_story_history,
+    shape_cinematic_paragraphs,
+)
 from chronicle_engine.lorekeeper.service import Lorekeeper
 from chronicle_engine.providers.base import ModelProvider, ProviderResult
 from chronicle_engine.schemas import ChatMessage, GenerateRequest
@@ -220,3 +225,56 @@ Yuki looks back to Asira. "If everyone agrees... I'll go."""
         player_character_names={"Asira"},
     )
     assert result.passed is True
+
+
+def test_story_history_unwraps_json_and_removes_old_dm_asides() -> None:
+    messages = [
+        ChatMessage(role="system", content="Client storyteller rules"),
+        ChatMessage(role="user", content="Asira reaches for Yuki."),
+        ChatMessage(
+            role="assistant",
+            content=(
+                '{"narrative":"Yuki takes her hand.",'
+                '"dm_commentary":"Generic warning.","state_proposals":[]}'
+            ),
+        ),
+        ChatMessage(
+            role="assistant",
+            content="The bell rings.\n\n---\n\n🎲 DM — Let me know when you're ready.",
+        ),
+    ]
+    cleaned = prepare_story_history(messages)
+    assert [message.content for message in cleaned] == [
+        "Asira reaches for Yuki.",
+        "Yuki takes her hand.",
+        "The bell rings.",
+    ]
+
+
+async def test_repair_receives_original_player_input_and_history() -> None:
+    provider = SequenceProvider(
+        [
+            '{"narrative":"Asira says, \\"We should leave.\\"","state_proposals":[]}',
+            '{"narrative":"Yuki waits for Asira’s next move.","state_proposals":[]}',
+        ]
+    )
+    pipeline = DmPipeline(provider, Lorekeeper(), "qwen-test", repair_attempts=1)
+    await pipeline.generate(
+        GenerateRequest(
+            messages=[ChatMessage(role="user", content="Asira reaches for Yuki's hand.")]
+        )
+    )
+    repair_messages = provider.calls[1]
+    assert any("Asira reaches for Yuki's hand." in message.content for message in repair_messages)
+    assert "PLAYER INPUT THAT MUST REMAIN" in repair_messages[-1].content
+
+
+def test_dense_local_model_prose_is_shaped_into_cinematic_beats() -> None:
+    dense = (
+        "The wind moves through the courtyard and catches Yuki's sleeve. "
+        "Yuki looks back at Asira without speaking. "
+        "The bell sounds above them, marking a choice neither can avoid. "
+        "For a moment, the rest of the academy goes still."
+    )
+    shaped = shape_cinematic_paragraphs(dense)
+    assert shaped.count("\n\n") == 3
