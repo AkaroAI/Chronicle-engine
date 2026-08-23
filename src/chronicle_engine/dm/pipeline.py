@@ -14,7 +14,13 @@ from chronicle_engine.core.prompts import (
 from chronicle_engine.dm.output import parse_narrative_output
 from chronicle_engine.lorekeeper.service import Lorekeeper
 from chronicle_engine.providers.base import ModelProvider
-from chronicle_engine.schemas import CanonProposal, ChatMessage, GenerateRequest, GenerateResponse
+from chronicle_engine.schemas import (
+    CanonProposal,
+    ChatMessage,
+    DirectorProfile,
+    GenerateRequest,
+    GenerateResponse,
+)
 from chronicle_engine.text import normalize_utf8
 from chronicle_engine.transcripts import TranscriptRecorder
 
@@ -28,6 +34,7 @@ class DmPipeline:
         repair_attempts: int = 1,
         structured_output: bool = True,
         transcript_recorder: TranscriptRecorder | None = None,
+        default_director: DirectorProfile | None = None,
     ) -> None:
         self.provider = provider
         self.lorekeeper = lorekeeper
@@ -35,15 +42,17 @@ class DmPipeline:
         self.repair_attempts = repair_attempts
         self.structured_output = structured_output
         self.transcript_recorder = transcript_recorder
+        self.default_director = default_director or DirectorProfile()
 
     async def generate(
         self, request: GenerateRequest, *, model_override: str | None = None
     ) -> GenerateResponse:
         model = model_override or self.model
+        director = request.director or self.default_director
         system_parts = [
             BASE_DM_PROMPT,
             DIRECTOR_METHOD_PROMPT,
-            render_director_profile(request.director),
+            render_director_profile(director),
         ]
         if self.structured_output:
             system_parts.append(STRUCTURED_OUTPUT_PROMPT)
@@ -95,7 +104,7 @@ class DmPipeline:
                 "story_model_output", model=result.model, raw_text=result.text
             )
         output = parse_narrative_output(result.text)
-        if request.director.narrative_style == "cinematic":
+        if director.narrative_style == "cinematic":
             output.narrative = shape_cinematic_paragraphs(output.narrative)
         all_player_input = "\n".join(
             message.content for message in request.messages if message.role == "user"
@@ -127,7 +136,7 @@ class DmPipeline:
                     raw_text=result.text,
                 )
             output = parse_narrative_output(result.text)
-            if request.director.narrative_style == "cinematic":
+            if director.narrative_style == "cinematic":
                 output.narrative = shape_cinematic_paragraphs(output.narrative)
             lore_check = await self.lorekeeper.check(
                 output.narrative,

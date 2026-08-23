@@ -92,7 +92,7 @@ class GenerateRequest(BaseModel):
     campaign: CampaignContext | None = None
     system_prompt: str = ""
     temperature: float = Field(default=0.7, ge=0.0, le=1.5)
-    director: DirectorProfile = Field(default_factory=DirectorProfile)
+    director: DirectorProfile | None = None
 
 
 class LoreCheck(BaseModel):

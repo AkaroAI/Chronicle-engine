@@ -53,6 +53,19 @@ def test_native_generate_keeps_changes_as_proposals() -> None:
     assert "lore_check" in body
 
 
+def test_native_generate_uses_server_director_defaults() -> None:
+    settings = Settings(
+        _env_file=None,
+        provider="mock",
+        model="chronicle-test",
+        director_player_name="Patrick",
+        director_dm_commentary="frequent",
+    )
+    app = create_app(settings)
+    assert app.state.pipeline.default_director.player_name == "Patrick"
+    assert app.state.pipeline.default_director.dm_commentary == "frequent"
+
+
 def test_utf8_round_trip_and_v02_config() -> None:
     test_client = client()
     response = test_client.post(

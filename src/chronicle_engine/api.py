@@ -33,6 +33,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         path=settings.debug_transcript_path,
         max_bytes=settings.debug_transcript_max_bytes,
     )
+    default_director = DirectorProfile(
+        player_name=settings.director_player_name,
+        narrative_style=settings.director_narrative_style,
+        dm_commentary=settings.director_dm_commentary,
+        romance_intensity=settings.director_romance_intensity,
+        all_intimate_characters_are_adults=(
+            settings.director_all_intimate_characters_are_adults
+        ),
+    )
     pipeline = DmPipeline(
         provider=provider,
         lorekeeper=lorekeeper,
@@ -40,6 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         repair_attempts=settings.lorekeeper_repair_attempts,
         structured_output=settings.output_mode == "structured",
         transcript_recorder=transcript_recorder,
+        default_director=default_director,
     )
 
     @asynccontextmanager
@@ -111,9 +121,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/v1/generate", response_model=GenerateResponse)
     async def generate(request: GenerateRequest) -> GenerateResponse:
+        request_id = uuid.uuid4().hex
+        transcript_recorder.record(
+            "native_generate_request",
+            request_id=request_id,
+            request=request.model_dump(),
+        )
         try:
-            return await pipeline.generate(request)
+            result = await pipeline.generate(request)
+            transcript_recorder.record(
+                "native_generate_response",
+                request_id=request_id,
+                response=result.model_dump(),
+            )
+            return result
         except Exception as exc:
+            transcript_recorder.record(
+                "native_generate_error",
+                request_id=request_id,
+                error=type(exc).__name__,
+                detail=str(exc),
+            )
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     @app.post("/v1/chat/completions")
@@ -144,15 +172,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     GenerateRequest(
                         messages=request.messages,
                         temperature=request.temperature,
-                        director=DirectorProfile(
-                            player_name=settings.director_player_name,
-                            narrative_style=settings.director_narrative_style,
-                            dm_commentary=settings.director_dm_commentary,
-                            romance_intensity=settings.director_romance_intensity,
-                            all_intimate_characters_are_adults=(
-                                settings.director_all_intimate_characters_are_adults
-                            ),
-                        ),
+                        director=default_director,
                     ),
                     model_override=model,
                 )
