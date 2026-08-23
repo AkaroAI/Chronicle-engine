@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     request_timeout_seconds: float = 180.0
     ollama_keep_alive: str = "10m"
     ollama_context_window: int = 32768
+    ollama_think: bool = False
+    ollama_max_output_tokens: int = 768
     ollama_preload_model: bool = False
     ollama_unload_on_shutdown: bool = True
     lorekeeper_repair_attempts: int = 1

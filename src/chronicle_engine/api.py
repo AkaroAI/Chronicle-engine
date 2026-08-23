@@ -83,6 +83,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "port": settings.port,
             "ollama_keep_alive": settings.ollama_keep_alive,
             "ollama_context_window": settings.ollama_context_window,
+            "ollama_think": settings.ollama_think,
+            "ollama_max_output_tokens": settings.ollama_max_output_tokens,
             "output_mode": settings.output_mode,
         }
 

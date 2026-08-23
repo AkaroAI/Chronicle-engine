@@ -15,11 +15,15 @@ class OllamaProvider(ModelProvider):
         timeout_seconds: float = 180.0,
         keep_alive: str = "10m",
         context_window: int = 32768,
+        think: bool = False,
+        max_output_tokens: int = 768,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout_seconds = timeout_seconds
         self.keep_alive = keep_alive
         self.context_window = context_window
+        self.think = think
+        self.max_output_tokens = max_output_tokens
 
     async def generate(
         self,
@@ -32,8 +36,13 @@ class OllamaProvider(ModelProvider):
             "model": model,
             "messages": [message.model_dump() for message in messages],
             "stream": False,
+            "think": self.think,
             "keep_alive": self.keep_alive,
-            "options": {"temperature": temperature, "num_ctx": self.context_window},
+            "options": {
+                "temperature": temperature,
+                "num_ctx": self.context_window,
+                "num_predict": self.max_output_tokens,
+            },
         }
         async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
             response = await client.post(f"{self.base_url}/api/chat", json=payload)

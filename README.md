@@ -96,7 +96,13 @@ CHRONICLE_PROVIDER=ollama
 CHRONICLE_MODEL=qwen2.5:14b
 CHRONICLE_OLLAMA_KEEP_ALIVE=10m
 CHRONICLE_OLLAMA_CONTEXT_WINDOW=32768
+CHRONICLE_OLLAMA_THINK=false
+CHRONICLE_OLLAMA_MAX_OUTPUT_TOKENS=768
 ```
+
+Thinking is disabled by default for responsive Qwen3 storytelling. It can be enabled for
+offline or quality-first tasks. The output-token cap prevents an unexpectedly long model
+generation from blocking an interactive turn.
 
 Chronicle Engine talks to Ollama internally. Chronicle itself only talks to Chronicle Engine.
 

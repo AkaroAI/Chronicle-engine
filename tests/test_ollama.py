@@ -20,7 +20,13 @@ async def test_ollama_generation_uses_memory_controls(monkeypatch) -> None:
         "AsyncClient",
         lambda *args, **kwargs: original(transport=transport, timeout=kwargs.get("timeout")),
     )
-    provider = OllamaProvider("http://ollama.test", keep_alive="15m", context_window=16384)
+    provider = OllamaProvider(
+        "http://ollama.test",
+        keep_alive="15m",
+        context_window=16384,
+        think=False,
+        max_output_tokens=512,
+    )
 
     await provider.generate(
         messages=[ChatMessage(role="user", content="Hello")], model="qwen", temperature=0.4
@@ -30,5 +36,7 @@ async def test_ollama_generation_uses_memory_controls(monkeypatch) -> None:
     generation = __import__("json").loads(requests[0].content)
     unload = __import__("json").loads(requests[1].content)
     assert generation["keep_alive"] == "15m"
+    assert generation["think"] is False
     assert generation["options"]["num_ctx"] == 16384
+    assert generation["options"]["num_predict"] == 512
     assert unload["keep_alive"] == "0"
