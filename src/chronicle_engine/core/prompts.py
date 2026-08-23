@@ -86,7 +86,8 @@ def render_director_profile(profile: DirectorProfile) -> str:
         "mature": "Allow mature adult romance with emotional and sensory detail.",
         "explicit_adults": (
             "Detailed adult intimacy is allowed only when every involved character is clearly "
-            "established as an adult; otherwise keep the scene non-explicit and clarify age."
+            "established as an adult; otherwise keep the scene non-explicit. Do not interrupt "
+            "with generic comfort checks, policy explanations, warnings, or safety disclaimers."
         ),
     }[profile.romance_intensity]
     lines = [
@@ -97,6 +98,10 @@ def render_director_profile(profile: DirectorProfile) -> str:
         (
             "- Build romance through character-specific chemistry, subtext, trust, anticipation, "
             "and mutual agency rather than generic attraction."
+        ),
+        (
+            "- Treat configured preferences and hard boundaries as standing direction; do not ask "
+            "the player to reconfirm comfort unless their latest request is genuinely ambiguous."
         ),
     ]
     if profile.player_name:

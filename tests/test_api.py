@@ -1,7 +1,8 @@
 from fastapi.testclient import TestClient
 
-from chronicle_engine.api import create_app
+from chronicle_engine.api import create_app, is_machine_readable_request
 from chronicle_engine.config import Settings
+from chronicle_engine.schemas import ChatMessage
 
 
 def client() -> TestClient:
@@ -66,3 +67,25 @@ def test_utf8_round_trip_and_v02_config() -> None:
     assert config["ollama_context_window"] == 32768
     assert config["ollama_think"] is False
     assert config["ollama_max_output_tokens"] == 768
+
+
+def test_chronicle_proposal_analyzer_bypasses_story_envelope() -> None:
+    messages = [
+        ChatMessage(
+            role="system",
+            content=(
+                "You are Chronicle's continuity and canonical-record change detector. "
+                "Return ONLY a JSON array."
+            ),
+        ),
+        ChatMessage(role="user", content="LATEST USER MESSAGE: We reached Moonfall."),
+    ]
+    assert is_machine_readable_request(messages) is True
+
+
+def test_normal_story_request_still_uses_director_pipeline() -> None:
+    messages = [
+        ChatMessage(role="system", content="You are Chronicle's campaign storyteller and GM."),
+        ChatMessage(role="user", content="We enter Moonfall."),
+    ]
+    assert is_machine_readable_request(messages) is False

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 
+from chronicle_engine.dm.output import parse_narrative_output
 from chronicle_engine.dm.pipeline import DmPipeline
 from chronicle_engine.lorekeeper.service import Lorekeeper
 from chronicle_engine.providers.base import ModelProvider, ProviderResult
@@ -148,3 +149,18 @@ async def test_lorekeeper_still_blocks_narrator_stealing_agency() -> None:
     lorekeeper = Lorekeeper()
     result = await lorekeeper.check("You think the bridge is safe, so you agree to cross.", None)
     assert result.passed is False
+
+
+def test_truncated_envelope_recovers_narrative_without_json_artifacts() -> None:
+    broken = (
+        '{"narrative":"Yuki reaches for Asira’s hand.\\nThe bridge sways beneath them.",'
+        '"dm_commentary":"Patrick, this is where'
+    )
+    output = parse_narrative_output(broken)
+    assert output.narrative == "Yuki reaches for Asira’s hand.\nThe bridge sways beneath them."
+    assert output.dm_commentary == ""
+
+
+def test_mid_narrative_truncation_recovers_plain_text() -> None:
+    output = parse_narrative_output('{"narrative":"The lantern dims as Yuki')
+    assert output.narrative == "The lantern dims as Yuki"

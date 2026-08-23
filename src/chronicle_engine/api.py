@@ -114,22 +114,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="Streaming is not implemented in v0.2.")
         model = request.model or settings.model
         try:
-            result = await pipeline.generate(
-                GenerateRequest(
+            if is_machine_readable_request(request.messages):
+                raw_result = await provider.generate(
                     messages=request.messages,
+                    model=model,
                     temperature=request.temperature,
-                    director=DirectorProfile(
-                        player_name=settings.director_player_name,
-                        narrative_style=settings.director_narrative_style,
-                        dm_commentary=settings.director_dm_commentary,
-                        romance_intensity=settings.director_romance_intensity,
-                        all_intimate_characters_are_adults=(
-                            settings.director_all_intimate_characters_are_adults
+                )
+                content = raw_result.text
+                response_model = raw_result.model
+            else:
+                result = await pipeline.generate(
+                    GenerateRequest(
+                        messages=request.messages,
+                        temperature=request.temperature,
+                        director=DirectorProfile(
+                            player_name=settings.director_player_name,
+                            narrative_style=settings.director_narrative_style,
+                            dm_commentary=settings.director_dm_commentary,
+                            romance_intensity=settings.director_romance_intensity,
+                            all_intimate_characters_are_adults=(
+                                settings.director_all_intimate_characters_are_adults
+                            ),
                         ),
                     ),
-                ),
-                model_override=model,
-            )
+                    model_override=model,
+                )
+                content = result.response
+                response_model = result.model
         except Exception as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 
@@ -138,11 +149,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "id": f"chatcmpl-{uuid.uuid4().hex}",
             "object": "chat.completion",
             "created": now,
-            "model": result.model,
+            "model": response_model,
             "choices": [
                 {
                     "index": 0,
-                    "message": {"role": "assistant", "content": result.response},
+                    "message": {"role": "assistant", "content": content},
                     "finish_reason": "stop",
                 }
             ],
@@ -150,3 +161,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     return app
+
+
+def is_machine_readable_request(messages: list[ChatMessage]) -> bool:
+    """Let Chronicle's analyzers receive the exact JSON shape they requested."""
+    system_text = "\n".join(
+        message.content for message in messages if message.role == "system"
+    ).casefold()
+    json_only_markers = (
+        "return only a json",
+        "return only valid json",
+        "output only a json",
+        "output only valid json",
+        "continuity and canonical-record change detector",
+    )
+    return any(marker in system_text for marker in json_only_markers)
