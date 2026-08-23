@@ -5,7 +5,7 @@ from chronicle_engine.config import Settings
 
 
 def client() -> TestClient:
-    settings = Settings(provider="mock", model="chronicle-test")
+    settings = Settings(_env_file=None, provider="mock", model="chronicle-test")
     return TestClient(create_app(settings))
 
 
@@ -64,3 +64,5 @@ def test_utf8_round_trip_and_v02_config() -> None:
     config = test_client.get("/api/v1/config").json()
     assert config["output_mode"] == "structured"
     assert config["ollama_context_window"] == 32768
+    assert config["ollama_think"] is False
+    assert config["ollama_max_output_tokens"] == 768
