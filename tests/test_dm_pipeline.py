@@ -51,8 +51,12 @@ async def test_lorekeeper_repairs_player_agency_once() -> None:
     provider = SequenceProvider(
         [
             '{"narrative":"You decide to surrender.","state_proposals":[]}',
-            '{"narrative":"The guard lowers her blade and waits. What do you do?",'
-            '"state_proposals":[]}',
+            json.dumps(
+                {
+                    "narrative": "The guard lowers her blade and waits. What do you do?",
+                    "state_proposals": [],
+                }
+            ),
         ]
     )
     pipeline = DmPipeline(provider, Lorekeeper(), "qwen-test", repair_attempts=1)

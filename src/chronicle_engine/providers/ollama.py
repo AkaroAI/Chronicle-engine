@@ -52,7 +52,7 @@ class OllamaProvider(ModelProvider):
                 response.raise_for_status()
                 models = [item.get("name") for item in response.json().get("models", [])]
             return {"ok": True, "provider": self.id, "models": models}
-        except Exception as exc:  # health endpoint should report rather than crash
+        except Exception as exc:  # noqa: BLE001 - health reports failures instead of crashing
             return {"ok": False, "provider": self.id, "error": str(exc)}
 
     async def _lifecycle_request(self, model: str, keep_alive: str) -> None:

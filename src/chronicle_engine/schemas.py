@@ -6,7 +6,6 @@ from pydantic import BaseModel, Field, field_validator
 
 from chronicle_engine.text import normalize_utf8
 
-
 Role = Literal["system", "user", "assistant", "tool"]
 ProposalType = Literal[
     "memory",

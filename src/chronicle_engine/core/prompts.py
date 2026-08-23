@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from chronicle_engine.schemas import CampaignContext
 
-
 BASE_DM_PROMPT = """You are Chronicle Engine, a canon-grounded tabletop RPG storyteller.
 
 Rules:
@@ -64,8 +63,7 @@ def render_campaign_context(campaign: CampaignContext | None) -> str:
         )
     if campaign.memories:
         sections.append(
-            "RELEVANT MEMORIES:\n"
-            + "\n".join(f"- {fact.text}" for fact in campaign.memories)
+            "RELEVANT MEMORIES:\n" + "\n".join(f"- {fact.text}" for fact in campaign.memories)
         )
     if campaign.characters:
         char_lines: list[str] = []

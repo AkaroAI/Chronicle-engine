@@ -17,8 +17,7 @@ class MockProvider(ModelProvider):
             "",
         )
         text = (
-            "Chronicle Engine is online. "
-            f"Mock DM received: {last_user}"
+            f"Chronicle Engine is online. Mock DM received: {last_user}"
             if last_user
             else "Chronicle Engine is online."
         )
