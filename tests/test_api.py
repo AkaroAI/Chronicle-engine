@@ -96,6 +96,20 @@ def test_chronicle_proposal_analyzer_bypasses_story_envelope() -> None:
     assert is_machine_readable_request(messages) is True
 
 
+def test_external_campaign_import_bypasses_story_envelope() -> None:
+    messages = [
+        ChatMessage(
+            role="system",
+            content=(
+                "You are Chronicle's external campaign migration analyzer. "
+                "Return ONLY one JSON object. Never invent missing facts."
+            ),
+        ),
+        ChatMessage(role="user", content="SOURCE RANGE 0-100: Welcome to Moonfall."),
+    ]
+    assert is_machine_readable_request(messages) is True
+
+
 def test_normal_story_request_still_uses_director_pipeline() -> None:
     messages = [
         ChatMessage(role="system", content="You are Chronicle's campaign storyteller and GM."),

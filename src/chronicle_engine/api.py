@@ -219,9 +219,11 @@ def is_machine_readable_request(messages: list[ChatMessage]) -> bool:
     ).casefold()
     json_only_markers = (
         "return only a json",
+        "return only one json",
         "return only valid json",
         "output only a json",
         "output only valid json",
         "continuity and canonical-record change detector",
+        "external campaign migration analyzer",
     )
     return any(marker in system_text for marker in json_only_markers)
